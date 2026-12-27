@@ -1,6 +1,6 @@
 // Service worker: offline működés. A fájlokat a gyorsítótárból adja, és a háttérben frissíti
 // (stale-while-revalidate), így egy új verzió a következő megnyitáskor jelenik meg.
-const CACHE = 'kaloria-v3';
+const CACHE = 'kaloria-v4';
 const ASSETS = [
   './',
   'index.html',
@@ -37,7 +37,7 @@ const ASSETS = [
 ];
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', e => {
@@ -53,7 +53,8 @@ self.addEventListener('fetch', e => {
   e.respondWith(caches.open(CACHE).then(async cache => {
     const cached = await cache.match(req, { ignoreSearch: true }) ||
       (req.mode === 'navigate' ? await cache.match('index.html') : undefined);
-    const net = fetch(req).then(res => {
+    // no-cache: a böngésző HTTP-gyorsítótárát (GitHub Pages: 10 perc) megkerüljük, mindig ellenőrzünk.
+    const net = fetch(req.mode === 'navigate' ? req.url : req, { cache: 'no-cache' }).then(res => {
       if (res.ok) cache.put(req, res.clone());
       return res;
     }).catch(() => cached);

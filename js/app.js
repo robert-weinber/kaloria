@@ -113,6 +113,12 @@ async function start() {
   const local = ['localhost', '127.0.0.1'].includes(location.hostname);
   if ('serviceWorker' in navigator && (!local || new URLSearchParams(location.search).has('sw'))) {
     navigator.serviceWorker.register('sw.js').catch(e => console.warn('SW:', e));
+    // Ha egy új verzió átveszi az irányítást (és volt előző), felajánljuk az újratöltést.
+    if (navigator.serviceWorker.controller) {
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        toast('Új verzió érhető el', { action: { label: 'Frissítés', fn: () => location.reload() }, ms: 15000 });
+      }, { once: true });
+    }
   }
 }
 start();
