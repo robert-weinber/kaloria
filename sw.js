@@ -1,6 +1,6 @@
 // Service worker: offline működés. A fájlokat a gyorsítótárból adja, és a háttérben frissíti
 // (stale-while-revalidate), így egy új verzió a következő megnyitáskor jelenik meg.
-const CACHE = 'kaloria-v2';
+const CACHE = 'kaloria-v3';
 const ASSETS = [
   './',
   'index.html',
