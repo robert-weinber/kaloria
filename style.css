@@ -306,3 +306,4 @@ body.sheet-open #toast { bottom: calc(110px + var(--safe-b)); }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation: none !important; }
 }
+.sync-badge[data-status="auth"] .dot { background: var(--c-carbs); }

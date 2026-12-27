@@ -1,8 +1,8 @@
 # Kalória – személyes kalóriaszámláló (PWA)
 
 Egyszerű, telefonra telepíthető kalória- és makrószámláló. Sima HTML/CSS/JavaScript, külső
-könyvtár és szerver nélkül. Az adatok az eszközön maradnak; ha beállítod, egy **privát**
-GitHub-repón keresztül szinkronizálódnak a telefonod, a tableted és a géped között.
+könyvtár és szerver nélkül. Az adatok az eszközön maradnak; ha beállítod, a saját **Google Drive**-odon
+vagy egy **privát GitHub-repón** keresztül szinkronizálódnak a telefonod, a tableted és a géped között.
 
 **Funkciók:** vonalkód-olvasás (Android Chrome) vagy kézi beírás · tápérték az Open Food Facts-ből
 (először mindig a helyi adatbázisban keres, és a lekért termékeket megjegyzi) · kb. 115 beépített
@@ -48,16 +48,56 @@ alapanyag · saját ételek · receptek tervrajzként, főzésenként módosíth
 2. Menü (⋮) → **Alkalmazás telepítése** (vagy **Hozzáadás a kezdőképernyőhöz**).
 3. Az első vonalkód-beolvasáskor engedélyezd a kamerát.
 
-Ezzel az app már használható. A szinkron (5–7. lépés) opcionális, akkor kell, ha több eszközt
-használsz.
+Ezzel az app már használható. A szinkron opcionális, akkor kell, ha több eszközt használsz.
+Két változat közül választhatsz: **A) Google Drive** (kényelmesebb, Pro funkció) vagy
+**B) privát GitHub-repó**.
 
-### 5. Adat-repó a szinkronhoz (PRIVÁT!)
+### 5/A. Szinkron Google Drive-val (Pro)
+
+Az app a Google Drive-od **rejtett alkalmazásmappájába** ment (`appDataFolder`). Más
+fájljaidhoz nem fér hozzá, és a Drive felületén sem látszik. Ehhez egyszer létre kell hozni
+egy ingyenes Google Cloud projektet; ez egy azonosítót ad, amivel a Google tudja, melyik app kér hozzáférést.
+
+1. Nyisd meg: <https://console.cloud.google.com/> → felül a projektválasztó → **New project**
+   → név: `Kaloria` → **Create**, majd válaszd ki a projektet.
+2. **APIs & Services → Library** → keresd: *Google Drive API* → **Enable**.
+3. **Google Auth Platform** (régebben *OAuth consent screen*) → **Get started**:
+   - App name: `Kalória`, User support email: a saját címed
+   - Audience: **External**
+   - Contact information: a saját címed → elfogadás → **Create**
+4. **Audience** → *Test users* → **Add users** → add hozzá a saját Gmail-címedet
+   (és mindenkiét, aki használni fogja; tesztüzemben legfeljebb 100 fő).
+5. **Data access** → **Add or remove scopes** → keresd: `.../auth/drive.appdata` → pipáld be → **Update** → **Save**.
+6. **Clients** → **Create client** → Application type: **Web application**, név: `Kalória web`
+   - Authorized JavaScript origins: `https://FELHASZNALONEV.github.io`
+   - Authorized redirect URIs: `https://FELHASZNALONEV.github.io/kaloria/`
+     (fejlesztéshez mindkettőhöz felveheted a `http://localhost:8765` / `http://localhost:8765/` címet is)
+   - **Create**, majd másold ki a **Client ID**-t (`…apps.googleusercontent.com`). Ez nem titok.
+7. Írd be a `js/config.js` fájlba: `googleClientId: '…apps.googleusercontent.com'`,
+   emeld a verziót a `sw.js`-ben, és töltsd fel.
+8. Az appban: **Beállítások → Szinkron → Google Drive → Kapcsolódás Google-fiókkal**.
+   Az első alkalommal a Google figyelmeztet, hogy *„a Google nem ellenőrizte ezt az alkalmazást”*:
+   ez a saját, tesztüzemű projekted, ezért nyugodtan mehetsz tovább (**Folytatás**).
+   A jogosultságoknál pipáld be a Google Drive-ot.
+
+**Jó tudni:**
+- A Google a böngészős appoknak kb. 1 órás hozzáférést ad. Ha lejárt, a fejlécben a szinkron
+  ikon narancssárga pöttyöt kap: egy koppintás, és az app újra bejelentkezik (általában
+  kérdés nélkül, egy pillanatra átvált a Google-oldalra és vissza). Közben minden helyben működik.
+- A Drive-ban tárolt adatok törlése: Google Drive → Beállítások → **Alkalmazások kezelése**
+  → Kalória → **Rejtett alkalmazásadatok törlése**.
+- Ha később másoknak is kiadod az appot, a tesztüzemből „éles” módba váltáshoz Google-ellenőrzés kellhet.
+
+### 5/B. Szinkron privát GitHub-repóval
+
+#### Adat-repó (PRIVÁT!)
 1. **+** → **New repository** → név: `kaloria-adatok` · **Private** ·
    pipáld be: *Add a README file* → **Create repository**.
 
-### 6. Hozzáférési token (csak ehhez az egy repóhoz)
+#### Hozzáférési token (csak ehhez az egy repóhoz)
 1. Jobb felül a profilképed → **Settings** → bal alul **Developer settings** →
-   **Personal access tokens** → **Fine-grained tokens** → **Generate new token**.
+   **Personal access tokens** → **Fine-grained tokens** → **Generate new token**
+   (közvetlen link: <https://github.com/settings/personal-access-tokens/new>).
 2. Beállítások:
    - Token name: `kaloria-app`
    - Expiration: válassz hosszú lejáratot (ha lejár, újat kell készíteni és beírni)
@@ -69,15 +109,16 @@ használsz.
 > A token csak a `kaloria-adatok` repót éri el, mást nem. Az app csak azon az eszközön tárolja,
 > ahol beírtad. Ha elveszted a telefont, a GitHubon töröld a tokent (ugyanitt: **Delete**).
 
-### 7. Szinkron bekapcsolása az appban
-1. Az appban: **Beállítások** → **Szinkron (GitHub)**.
+#### Bekapcsolás az appban
+1. **Beállítások → Szinkron → GitHub**.
 2. Privát repó: `FELHASZNALONEV/kaloria-adatok` · Token: a kimásolt `github_pat_…`
 3. **Kapcsolódás**. Ugyanezt csináld meg a tableten (ugyanaz a token is jó).
 
+### Hogyan működik a szinkron
 Szinkron akkor történik, amikor megnyitod az appot, néhány másodperccel minden módosítás
 után, és a fejlécben lévő szinkron ikonra koppintva. Net nélkül is működik minden, a változások
-a következő kapcsolatnál kerülnek fel. Az adat a repóban a `data.json` fájlban van, a GitHub
-minden szinkront megőriz az előzményekben, így régebbi állapot is visszakereshető.
+a következő kapcsolatnál kerülnek fel. Az összefésülés tételenként történik: két eszközről
+érkező módosításnál a később mentett változat marad meg, a törlések nem „támadnak fel”.
 
 ---
 

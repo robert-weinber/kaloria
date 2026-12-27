@@ -4,6 +4,8 @@ import { h, today } from './util.js';
 import { icon } from './icons.js';
 import { seedFoods } from './seed.js';
 import * as sync from './sync.js';
+import { handleOAuthReturn, driveUser } from './gdrive.js';
+import { toast } from './ui.js';
 import { renderToday } from './views/today.js';
 import { renderHistory } from './views/history.js';
 import { renderFoods } from './views/foods.js';
@@ -81,6 +83,8 @@ document.addEventListener('visibilitychange', () => {
 });
 
 async function start() {
+  const oauth = handleOAuthReturn();
+  if (oauth?.returnState) Object.assign(state, oauth.returnState);
   try {
     await db.init();
   } catch (e) {
@@ -98,6 +102,12 @@ async function start() {
   });
   sync.initSync();
   render(true);
+  if (oauth?.ok) {
+    toast('Google Drive csatlakoztatva');
+    driveUser().then(u => { if (u.emailAddress) { sync.updateConfig({ email: u.emailAddress }); render(); } }).catch(() => {});
+  } else if (oauth?.error) {
+    toast(oauth.error, { ms: 6000 });
+  }
 
   // Service worker (offline működés). Fejlesztéskor (localhost) csak ?sw=1 esetén.
   const local = ['localhost', '127.0.0.1'].includes(location.hostname);

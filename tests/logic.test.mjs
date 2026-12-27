@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { scale, sum, per100Of, ingredientTotals, computeDish, suggestGoals, bmr, mealForTime, roundN } from '../js/nutrition.js';
-import { mergeData } from '../js/merge.js';
+import { mergeData, serialize } from '../js/merge.js';
 import { toFood } from '../js/off.js';
 import { seedFoods } from '../js/seed.js';
 
@@ -113,4 +113,14 @@ test('alapanyagok: egyedi azonosító, érvényes értékek', () => {
     assert.ok(x.per100.protein + x.per100.carbs + x.per100.fat + x.per100.fiber <= 101, x.name);
     for (const s of x.servings) assert.ok(s.name && s.grams > 0, x.name);
   }
+});
+
+test('szerializálás: érvényes JSON, soronként egy tétel, visszaolvasható', () => {
+  const stores = { foods: [{ id: 'b', name: 'Túró' }, { id: 'a', name: 'Ásványvíz' }], entries: [] };
+  const text = serialize(stores);
+  const back = JSON.parse(text);
+  assert.equal(back.app, 'kaloria');
+  assert.deepEqual(back.stores.foods.map(f => f.id), ['a', 'b']);
+  assert.deepEqual(back.stores.weights, []);
+  assert.ok(text.split('\n').some(l => l.startsWith('{"id":"a"')));
 });

@@ -3,6 +3,7 @@ import { h } from '../util.js';
 import { icon } from '../icons.js';
 import { toast } from '../ui.js';
 import * as sync from '../sync.js';
+import { state } from '../app.js';
 
 export function topbar(title, ...right) {
   return h('header', { class: 'topbar' }, h('h1', {}, title), ...right, syncBadge());
@@ -14,8 +15,10 @@ export function syncBadge() {
   const b = h('button', {
     class: 'icon-btn sync-badge', 'data-status': st.status, 'aria-label': 'Szinkronizálás most', title: st.error || '',
     onclick: async () => {
+      if (sync.getState().status === 'auth') { googleLogin(); return; }
       await sync.syncNow();
       const s2 = sync.getState();
+      if (s2.status === 'auth') { toast('A Google-bejelentkezés lejárt.', { action: { label: 'Bejelentkezés', fn: googleLogin } }); return; }
       toast(s2.status === 'ok' ? 'Szinkronizálva' : (s2.error || 'Nincs kapcsolat'));
     },
   }, icon('sync'), h('span', { class: 'dot' }));
@@ -25,6 +28,11 @@ export function syncBadge() {
     b.title = s.error || '';
   });
   return b;
+}
+
+/** Google-bejelentkezés; visszatérés után ugyanott folytatódik az app. */
+export function googleLogin() {
+  try { sync.googleLogin({ view: state.view, date: state.date }); } catch (e) { toast(e.message); }
 }
 
 export function fab(label, onclick) {

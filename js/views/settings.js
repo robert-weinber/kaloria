@@ -1,16 +1,17 @@
 // Beállítások: célok (+ kalkulátor), étkezések, szinkron, mentés/visszatöltés.
 import * as db from '../db.js';
-import { h, fmt, num, inVal, download, today } from '../util.js';
+import { h, fmt, num, inVal, download, today, setKids } from '../util.js';
 import { icon } from '../icons.js';
 import { openSheet, toast, chips, field, numInput, confirmSheet } from '../ui.js';
 import { render } from '../app.js';
 import { getSettings, saveSettings, exportJSON, importJSON, DEFAULT_MEALS } from '../model.js';
 import { ACTIVITY, ADJUST, suggestGoals } from '../nutrition.js';
 import * as sync from '../sync.js';
-import { topbar } from './common.js';
+import { topbar, googleLogin } from './common.js';
+import { CONFIG, isPro } from '../config.js';
 import { latestWeight } from './weight.js';
 
-export const APP_VERSION = '1.0.0';
+export const APP_VERSION = '1.1.0';
 
 function goalsCard(s) {
   const ins = {
@@ -107,59 +108,89 @@ function mealsCard(s) {
     }, icon('check'), 'Nevek mentése'));
 }
 
+let syncChoice = 'gdrive';
+
 function syncCard() {
   const cfg = sync.getConfig();
   const st = sync.getState();
   if (cfg) {
-    const statusText = { ok: 'Rendben', syncing: 'Szinkronizálás…', error: 'Hiba', offline: 'Nincs kapcsolat', idle: 'Várakozik', off: 'Kikapcsolva' };
-    const stEl = h('p', { class: 'small' });
+    const drive = cfg.provider === 'gdrive';
+    const statusText = { ok: 'Rendben', syncing: 'Szinkronizálás…', error: 'Hiba', offline: 'Nincs kapcsolat', idle: 'Várakozik', off: 'Kikapcsolva', auth: 'Bejelentkezés szükséges' };
+    const stEl = h('p', { class: 'small', style: 'margin:0' });
+    const actionBtn = h('button', { class: 'btn primary' });
     const drawSt = x => {
-      stEl.replaceChildren(
+      setKids(stEl,
         h('b', {}, statusText[x.status] || x.status),
         x.lastSync ? ` · utoljára: ${new Date(x.lastSync).toLocaleString('hu-HU', { dateStyle: 'short', timeStyle: 'short' })}` : '',
-        x.error ? h('span', { class: 'danger-text' }, h('br'), x.error) : '');
+        x.error ? [h('br'), h('span', { class: 'danger-text' }, x.error)] : null,
+        x.status === 'auth' ? [h('br'), h('span', { class: 'muted' }, 'A Google-hozzáférés kb. óránként lejár; egy koppintással megújul.')] : null);
+      if (x.status === 'auth') { setKids(actionBtn, icon('sync'), 'Bejelentkezés'); actionBtn.onclick = googleLogin; }
+      else { setKids(actionBtn, icon('sync'), 'Szinkron most'); actionBtn.onclick = () => sync.syncNow(); }
     };
     drawSt(st);
     const off = sync.onState(x => { if (!stEl.isConnected) { off(); return; } drawSt(x); });
     return h('section', { class: 'card stack' },
-      h('h2', {}, 'Szinkron (GitHub)'),
-      h('p', { class: 'small', style: 'margin:0' }, 'Repó: ', h('b', {}, cfg.repo)),
+      h('h2', {}, drive ? 'Szinkron (Google Drive)' : 'Szinkron (GitHub)'),
+      h('p', { class: 'small', style: 'margin:0' }, drive
+        ? ['Fiók: ', h('b', {}, cfg.email || 'Google-fiók'), h('br'), h('span', { class: 'muted' }, 'Az adatok a Drive-od rejtett alkalmazásmappájában vannak.')]
+        : ['Repó: ', h('b', {}, cfg.repo)]),
       stEl,
       h('div', { class: 'btns' },
         h('button', {
           class: 'btn', onclick: async () => {
-            if (await confirmSheet({ title: 'Szinkron leválasztása', message: 'Ezen az eszközön törlődik a token, a helyi adatok megmaradnak. A repóban lévő adatokhoz nem nyúl.', ok: 'Leválasztás', danger: true })) {
+            const where = drive ? 'a Google Drive-on' : 'a repóban';
+            if (await confirmSheet({ title: 'Szinkron leválasztása', message: `Ezen az eszközön megszűnik a kapcsolat, a helyi adatok megmaradnak. A ${where} lévő adatokhoz nem nyúl.`, ok: 'Leválasztás', danger: true })) {
               sync.setConfig(null); render(true); toast('Szinkron leválasztva');
             }
           },
         }, 'Leválasztás'),
-        h('button', { class: 'btn primary', onclick: () => sync.syncNow() }, icon('sync'), 'Szinkron most')));
+        actionBtn));
   }
+
+  const seg = h('div', { class: 'seg', role: 'group', style: 'margin:0' },
+    [['gdrive', 'Google Drive'], ['github', 'GitHub']].map(([k, l]) =>
+      h('button', { 'aria-pressed': String(syncChoice === k), onclick: () => { syncChoice = k; render(true); } }, l, k === 'gdrive' ? [' ', h('span', { class: 'badge accent' }, 'Pro')] : null)));
+
+  if (syncChoice === 'gdrive') {
+    const ready = !!CONFIG.googleClientId;
+    return h('section', { class: 'card stack' },
+      h('h2', {}, 'Szinkron'),
+      seg,
+      h('p', { class: 'small muted', style: 'margin:0' }, 'Bejelentkezel a Google-fiókoddal, és az app a saját Google Drive-od rejtett alkalmazásmappájába menti az adatokat. Más fájljaidhoz nem fér hozzá, és senki más nem látja. Minden eszközön jelentkezz be ugyanazzal a fiókkal.'),
+      !ready ? h('p', { class: 'note warn' }, 'Ehhez a telepítéshez még nincs beállítva Google kliensazonosító (js/config.js). A lépéseket a README írja le.') : null,
+      !isPro() ? h('p', { class: 'note' }, 'Ez Pro funkció.') : null,
+      h('button', {
+        class: 'btn primary', disabled: !ready || !isPro(),
+        onclick: () => { sync.setConfig({ provider: 'gdrive' }); googleLogin(); },
+      }, icon('sync'), 'Kapcsolódás Google-fiókkal'));
+  }
+
   const repoIn = h('input', { class: 'input', placeholder: 'felhasznalonev/kaloria-adatok', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false' });
   const tokIn = h('input', { class: 'input', type: 'password', placeholder: 'github_pat_…', autocomplete: 'off' });
   const msg = h('div');
   const connect = async () => {
-    let repo = repoIn.value.trim().replace(/^https?:\/\/github\.com\//, '').replace(/\.git$/, '').replace(/\/$/, '');
+    const repo = repoIn.value.trim().replace(/^https?:\/\/github\.com\//, '').replace(/\.git$/, '').replace(/\/$/, '');
     const token = tokIn.value.trim();
     if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) { toast('A repó formátuma: felhasználónév/repónév'); return; }
     if (!token) { toast('Add meg a tokent.'); return; }
-    msg.replaceChildren(h('p', { class: 'hint' }, 'Kapcsolódás…'));
+    setKids(msg, h('p', { class: 'hint' }, 'Kapcsolódás…'));
     try {
       const res = await sync.testConfig({ repo, token });
-      if (res.warning && !(await confirmSheet({ title: 'Nyilvános repó', message: res.warning + ' Folytatod?', ok: 'Folytatás', danger: true }))) { msg.replaceChildren(); return; }
-      sync.setConfig({ repo, token });
+      if (res.warning && !(await confirmSheet({ title: 'Nyilvános repó', message: res.warning + ' Folytatod?', ok: 'Folytatás', danger: true }))) { setKids(msg); return; }
+      sync.setConfig({ provider: 'github', repo, token });
       toast('Kapcsolódva, szinkronizálás…');
       render(true);
       await sync.syncNow();
       const s2 = sync.getState();
       toast(s2.status === 'ok' ? 'Szinkron kész' : (s2.error || 'Szinkron sikertelen'));
     } catch (e) {
-      msg.replaceChildren(h('p', { class: 'note warn' }, e.message || String(e)));
+      setKids(msg, h('p', { class: 'note warn' }, e.message || String(e)));
     }
   };
   return h('section', { class: 'card stack' },
-    h('h2', {}, 'Szinkron (GitHub)'),
-    h('p', { class: 'small muted', style: 'margin:0' }, 'Több eszközön ugyanazok az adatok: az app egy privát GitHub-repóba menti őket. A token csak ezen az eszközön tárolódik. A beállítás lépéseit a README.md írja le.'),
+    h('h2', {}, 'Szinkron'),
+    seg,
+    h('p', { class: 'small muted', style: 'margin:0' }, 'Az app egy privát GitHub-repóba menti az adatokat. A token csak ezen az eszközön tárolódik. A beállítás lépéseit a README írja le.'),
     field('Privát repó', repoIn),
     field('Hozzáférési token (fine-grained, Contents: Read and write)', tokIn),
     msg,
@@ -210,7 +241,7 @@ export function renderSettings() {
     syncCard(),
     dataCard(),
     h('section', { class: 'card small muted' },
-      h('p', { style: 'margin-top:0' }, `Kalória v${APP_VERSION} · minden adat ezen az eszközön (és ha beállítod, a saját GitHub-repódban) marad.`),
+      h('p', { style: 'margin-top:0' }, `Kalória v${APP_VERSION} · minden adat ezen az eszközön marad, és ha beállítod, a saját Google Drive-odban vagy GitHub-repódban.`),
       h('p', { style: 'margin-bottom:0' }, 'A termékadatok forrása az ', h('a', { href: 'https://world.openfoodfacts.org', target: '_blank', rel: 'noopener' }, 'Open Food Facts'),
         ' (ODbL licenc). Az alapanyagok átlagos tápértékek, szerkeszthetők.')));
 }

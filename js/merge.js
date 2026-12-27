@@ -38,3 +38,12 @@ export function mergeData(local = {}, remote = {}) {
   }
   return { merged, toLocal, remoteChanged, localChanged };
 }
+
+/** Tárolható szöveg: soronként egy tétel (olvasható, a verzióelőzményekben jól követhető). */
+export function serialize(stores) {
+  const parts = STORES.map(s => {
+    const recs = (stores[s] || []).slice().sort((a, b) => (a.id < b.id ? -1 : 1));
+    return `"${s}":[\n${recs.map(r => JSON.stringify(r)).join(',\n')}\n]`;
+  });
+  return `{"app":"kaloria","version":1,"stores":{\n${parts.join(',\n')}\n}}\n`;
+}
